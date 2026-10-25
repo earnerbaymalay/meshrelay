@@ -7,7 +7,7 @@
 [![Privacy](https://img.shields.io/badge/Privacy-E2E_Encrypted-bd93f9?style=for-the-badge)](docs/SECURITY.md)
 [![License](https://img.shields.io/badge/License-MIT-f1fa8c?style=for-the-badge)](LICENSE)
 
-**[🌐 Web Reader](https://earnerbaymalay.github.io/sideload/meshtouch/)** · **[🌐 Sideload Hub](https://earnerbaymalay.github.io/sideload/)** · **[📖 Usage Guide](docs/USAGE.md)** · **[🔧 Troubleshooting](TROUBLESHOOTING.md)**
+**[🌐 Web Reader](https://earnerbaymalay.github.io/sideload/meshtouch/)** · **[🌐 Sideload Hub](https://earnerbaymalay.github.io/sideload/)** · **[📖 Usage Guide](USAGE.md)** · **[🔧 Troubleshooting](TROUBLESHOOTING.md)**
 
 </div>
 
@@ -102,7 +102,7 @@ Alice (app) --encrypted--> Relay --encrypted--> Bob (app)
 
 ## Documentation
 
-- **[📖 Usage Guide](docs/USAGE.md)** — Relay setup, web reader, Raspberry Pi deployment.
+- **[📖 Usage Guide](USAGE.md)** — Relay setup, web reader, Raspberry Pi deployment.
 - **[🔧 Troubleshooting](TROUBLESHOOTING.md)** — Common relay issues, build fixes.
 - **[🗺️ Roadmap](docs/ROADMAP.md)** — Mobile app, SMS gateway, public relay registry.
 - **[🔒 Security](docs/SECURITY.md)** — Threat model, encryption details.

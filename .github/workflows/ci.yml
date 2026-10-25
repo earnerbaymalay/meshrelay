@@ -46,16 +46,7 @@ jobs:
 
       - name: Check web-reader syntax
         run: |
-          python3 -c "
-import json, sys
-with open('web-reader/index.html') as f:
-    html = f.read()
-    if '<!DOCTYPE html>' in html and '</html>' in html:
-        print('web-reader/index.html: valid HTML structure')
-    else:
-        print('web-reader/index.html: INVALID HTML')
-        sys.exit(1)
-"
+          grep -q '<!DOCTYPE html>' web-reader/index.html && grep -q '</html>' web-reader/index.html
 
       - name: Verify critical files
         run: |
