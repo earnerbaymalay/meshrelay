@@ -66,7 +66,8 @@ The encryption key is embedded in the URL fragment (after the `#`), which is not
 1.  Install build tools and Rust:
     ```bash
     sudo apt install build-essential pkg-config libssl-dev
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+    curl --proto '=https' --tlsv1.2 \
+      -sSf https://sh.rustup.rs | sh
     source ~/.cargo/env
     ```
 

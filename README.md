@@ -3,9 +3,9 @@
 # ⬡ M E S H T O U C H
 ### *Encrypted Messaging & Hybrid Relay Network.*
 
-[![Status](https://img.shields.io/badge/Status-Foundation-50fa7b?style=for-the-badge)]()
-[![Privacy](https://img.shields.io/badge/Privacy-E2E_Encrypted-bd93f9?style=for-the-badge)](docs/SECURITY.md)
-[![License](https://img.shields.io/badge/License-MIT-f1fa8c?style=for-the-badge)](LICENSE)
+[![Status](https://img.shields.io/badge/Status-Foundation-50fa7b?style=flat-square)]()
+[![Privacy](https://img.shields.io/badge/Privacy-E2E_Encrypted-bd93f9?style=flat-square)](docs/SECURITY.md)
+[![License](https://img.shields.io/badge/License-MIT-f1fa8c?style=flat-square)](LICENSE)
 
 **[🌐 Web Reader](https://earnerbaymalay.github.io/sideload/meshtouch/)** · **[🌐 Sideload Hub](https://earnerbaymalay.github.io/sideload/)** · **[📖 Usage Guide](USAGE.md)** · **[🔧 Troubleshooting](TROUBLESHOOTING.md)**
 
@@ -90,11 +90,18 @@ Alice (app) --encrypted--> Relay --encrypted--> Bob (app)
 
 <div align="center">
 
-| Project | Platform | Description | Link |
-|---------|----------|-------------|------|
-| 🛡️ **Cyph3rChat** | 📱 Android | E2E encrypted messaging (Double Ratchet) | [Source →](https://github.com/earnerbaymalay/cyph3rchat) |
-| 🌌 **Aether** | 📱 Android (Termux) | Local-first AI workstation | [Source →](https://github.com/earnerbaymalay/aether) |
-| 📲 **Sideload Hub** | 🌐 Web / PWA | Central app distribution | [Open Hub →](https://earnerbaymalay.github.io/sideload/) |
+- **🛡️ **Cyph3rChat****
+  - Platform: 📱 Android
+  - Description: E2E encrypted messaging (Double Ratchet)
+  - Link: [Source →](https://github.com/earnerbaymalay/cyph3rchat)
+- **🌌 **Aether****
+  - Platform: 📱 Android (Termux)
+  - Description: Local-first AI workstation
+  - Link: [Source →](https://github.com/earnerbaymalay/aether)
+- **📲 **Sideload Hub****
+  - Platform: 🌐 Web / PWA
+  - Description: Central app distribution
+  - Link: [Open Hub →](https://earnerbaymalay.github.io/sideload/)
 
 </div>
 
