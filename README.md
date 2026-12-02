@@ -110,3 +110,9 @@ Alice (app) --encrypted--> Relay --encrypted--> Bob (app)
 ---
 
 [MIT License](LICENSE)
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). You may use, modify and redistribute this project, including commercially, provided you keep the copyright notice and the [NOTICE](NOTICE) file, credit the original project and author (earnerbaymalay), and state any changes you made. The name "MeshRelay" and related branding are not licensed for use as the name of a derivative product.
+
+If you build on MeshRelay, please link to https://github.com/earnerbaymalay/meshtouch in your README or credits screen.
