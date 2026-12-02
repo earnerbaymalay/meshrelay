@@ -95,4 +95,4 @@ See the separate `TROUBLESHOOTING.md` for common issues and solutions.
 
 ---
 
-[MIT License](LICENSE)
+[Apache License 2.0](LICENSE)

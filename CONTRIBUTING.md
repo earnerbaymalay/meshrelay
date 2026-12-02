@@ -25,4 +25,4 @@ cargo run --release
 
 ## License
 
-MIT. By contributing, you agree to license your changes under the MIT license.
+Apache-2.0. By contributing, you agree to license your changes under the Apache License 2.0.
