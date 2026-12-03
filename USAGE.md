@@ -54,7 +54,7 @@ curl http://localhost:8080/api/v1/messages/{recipient_id}
 Non-users can access messages via a secure link:
 
 ```
-https://relay.meshtouch.link/r/{message_id}#key={encryption_key}&iv={iv}
+https://relay.meshrelay.example/r/{message_id}#key={encryption_key}&iv={iv}
 ```
 
 The encryption key is embedded in the URL fragment (after the `#`), which is not sent to the server by browsers, ensuring privacy.
@@ -72,17 +72,17 @@ The encryption key is embedded in the URL fragment (after the `#`), which is not
 
 2.  Clone the repository and build the relay:
     ```bash
-    git clone https://github.com/earnerbaymalay/meshtouch.git
-    cd meshtouch/relay-daemon
+    git clone https://github.com/earnerbaymalay/meshrelay.git
+    cd meshrelay/relay-daemon
     cargo build --release
     cp config.example.toml config.toml
     ```
 
 3.  Set up as a systemd service:
     ```bash
-    sudo cp meshtouch.service /etc/systemd/system/
-    sudo systemctl enable meshtouch
-    sudo systemctl start meshtouch
+    sudo cp meshrelay.service /etc/systemd/system/
+    sudo systemctl enable meshrelay
+    sudo systemctl start meshrelay
     ```
 
     A single Raspberry Pi 4 can support approximately 1,000 users and 10,000 messages daily.
@@ -95,4 +95,4 @@ See the separate `TROUBLESHOOTING.md` for common issues and solutions.
 
 ---
 
-[MIT License](LICENSE)
+[Apache License 2.0](LICENSE)

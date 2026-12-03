@@ -5,9 +5,9 @@
 
 [![Status](https://img.shields.io/badge/Status-Foundation-50fa7b?style=for-the-badge)]()
 [![Privacy](https://img.shields.io/badge/Privacy-E2E_Encrypted-bd93f9?style=for-the-badge)](docs/SECURITY.md)
-[![License](https://img.shields.io/badge/License-MIT-f1fa8c?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache--2.0-f1fa8c?style=for-the-badge)](LICENSE)
 
-**[🌐 Web Reader](https://earnerbaymalay.github.io/sideload/meshtouch/)** · **[🌐 Sideload Hub](https://earnerbaymalay.github.io/sideload/)** · **[📖 Usage Guide](USAGE.md)** · **[🔧 Troubleshooting](TROUBLESHOOTING.md)**
+**[📖 Usage Guide](USAGE.md)** · **[🔧 Troubleshooting](TROUBLESHOOTING.md)**
 
 </div>
 
@@ -26,8 +26,8 @@
 ### Run a Relay
 
 ```bash
-git clone https://github.com/earnerbaymalay/meshtouch.git
-cd meshtouch/relay-daemon
+git clone https://github.com/earnerbaymalay/meshrelay.git
+cd meshrelay/relay-daemon
 cp config.example.toml config.toml
 cargo run --release
 ```
@@ -42,7 +42,7 @@ curl -X POST http://localhost:8080/api/v1/messages \
 
 ### Web Reader
 
-Non-users open: `https://relay.meshtouch.link/r/{message_id}#key={key}&iv={iv}`
+Non-users open: `https://relay.meshrelay.example/r/{message_id}#key={key}&iv={iv}`
 The encryption key is in the URL fragment — browsers never send it to servers.
 
 ---
@@ -94,7 +94,6 @@ Alice (app) --encrypted--> Relay --encrypted--> Bob (app)
 |---------|----------|-------------|------|
 | 🛡️ **Cyph3rChat** | 📱 Android | E2E encrypted messaging (Double Ratchet) | [Source →](https://github.com/earnerbaymalay/cyph3rchat) |
 | 🌌 **Aether** | 📱 Android (Termux) | Local-first AI workstation | [Source →](https://github.com/earnerbaymalay/aether) |
-| 📲 **Sideload Hub** | 🌐 Web / PWA | Central app distribution | [Open Hub →](https://earnerbaymalay.github.io/sideload/) |
 
 </div>
 
@@ -109,4 +108,8 @@ Alice (app) --encrypted--> Relay --encrypted--> Bob (app)
 
 ---
 
-[MIT License](LICENSE)
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). You may use, modify and redistribute this project, including commercially, provided you keep the copyright notice and the [NOTICE](NOTICE) file, credit the original project and author (earnerbaymalay), and state any changes you made. The name "MeshRelay" and related branding are not licensed for use as the name of a derivative product.
+
+If you build on MeshRelay, please link to https://github.com/earnerbaymalay/meshrelay in your README or credits screen.

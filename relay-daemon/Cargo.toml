@@ -1,9 +1,9 @@
 [package]
-name = "meshtouch-relay"
+name = "meshrelay-daemon"
 version = "0.1.0"
 edition = "2021"
 description = "MeshRelay — Encrypted message relay daemon for the hybrid mesh network"
-license = "MIT"
+license = "Apache-2.0"
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }

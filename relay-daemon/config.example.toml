@@ -12,10 +12,10 @@ cleanup_interval_minutes = 60  # How often to purge expired messages
 # Known peer relays (for relay-to-relay forwarding)
 [[known_peers]]
 id = "relay_alpha"
-url = "https://alpha.meshtouch.link"
+url = "https://alpha.meshrelay.example"
 public_key = "..."
 
 [[known_peers]]
 id = "relay_beta"
-url = "https://beta.meshtouch.link"
+url = "https://beta.meshrelay.example"
 public_key = "..."
