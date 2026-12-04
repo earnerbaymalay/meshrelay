@@ -1,21 +1,30 @@
 # MeshRelay — Default Relay Configuration
-# Copy to config.toml and customize
+# Copy to config.toml and customize for your deployment.
 
 relay_id = "relay_default"
 host = "0.0.0.0"
 port = 8080
+
+# Public base URL advertised by this relay (defaults to local-first 127.0.0.1).
+# Override at runtime via MESHRELAY_RELAY_URL or `--relay-url`.
+# For production, set this to your reverse-proxied HTTPS domain, e.g.:
+#   relay_url = "https://relay.yourdomain.com"
+relay_url = "http://127.0.0.1:8080"
+
 database_path = "messages.db"
 max_message_size = 65536       # 64KB max ciphertext
 max_messages_per_user = 1000   # Cap per user to prevent abuse
 cleanup_interval_minutes = 60  # How often to purge expired messages
 
 # Known peer relays (for relay-to-relay forwarding)
-[[known_peers]]
-id = "relay_alpha"
-url = "https://alpha.meshrelay.example"
-public_key = "..."
-
-[[known_peers]]
-id = "relay_beta"
-url = "https://beta.meshrelay.example"
-public_key = "..."
+# Uncomment and replace with your own local or self-hosted peer relays:
+#
+# [[known_peers]]
+# id = "relay_peer_1"
+# url = "http://127.0.0.1:8081" # or "https://peer1.yourdomain.com"
+# public_key = "<hex-encoded-peer-public-key>"
+#
+# [[known_peers]]
+# id = "relay_peer_2"
+# url = "http://127.0.0.1:8082" # or "https://peer2.yourdomain.com"
+# public_key = "<hex-encoded-peer-public-key>"

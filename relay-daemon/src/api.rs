@@ -6,7 +6,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::db;
+use crate::db::{self, NewMessage};
 use crate::models::*;
 
 /// Shared application state
@@ -26,6 +26,7 @@ pub async fn health_check(State(state): State<AppState>) -> Json<HealthResponse>
         status: "ok".into(),
         version: env!("CARGO_PKG_VERSION").into(),
         relay_id: state.config.relay_id.clone(),
+        relay_url: state.config.relay_url.clone(),
         messages_stored: message_count,
         users_registered: user_count,
         uptime_seconds: state.config.start_time.elapsed().as_secs(),
@@ -84,20 +85,15 @@ pub async fn register_key(
 
 #[derive(Deserialize)]
 pub struct StoreMessageRequest {
-    pub recipient_id: String,     // Who this message is for
-    pub sender_id: String,        // Who sent it
-    pub ciphertext: String,       // Base64-encoded encrypted payload
+    pub recipient_id: String,       // Who this message is for
+    pub sender_id: String,          // Who sent it
+    pub ciphertext: String,         // Base64-encoded encrypted payload
     pub sender_ratchet_key: String, // Sender's current ratchet key (for decrypt)
-    pub msg_num: i64,             // Message number in the ratchet chain
-    pub ttl_hours: Option<i64>,   // Time to live (default: 72h)
+    pub msg_num: i64,               // Message number in the ratchet chain
+    pub ttl_hours: Option<i64>,     // Time to live (default: 72h)
 }
 
-#[derive(Serialize)]
-pub struct StoreMessageResponse {
-    pub message_id: String,
-    pub stored_at: String,
-    pub expires_at: String,
-}
+pub type StoreMessageResponse = MessageReceipt;
 
 pub async fn store_message(
     State(state): State<AppState>,
@@ -120,13 +116,15 @@ pub async fn store_message(
 
     db::store_message(
         &state.pool,
-        &message_id,
-        &req.recipient_id,
-        &req.sender_id,
-        &req.ciphertext,
-        &req.sender_ratchet_key,
-        req.msg_num,
-        ttl,
+        NewMessage {
+            message_id: &message_id,
+            recipient_id: &req.recipient_id,
+            sender_id: &req.sender_id,
+            ciphertext: &req.ciphertext,
+            sender_ratchet_key: &req.sender_ratchet_key,
+            msg_num: req.msg_num,
+            ttl_hours: ttl,
+        },
     )
     .await
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
@@ -141,7 +139,7 @@ pub async fn store_message(
     let stored_at = chrono::Utc::now();
     let expires_at = stored_at + chrono::Duration::hours(ttl);
 
-    Ok(Json(StoreMessageResponse {
+    Ok(Json(MessageReceipt {
         message_id: message_id.clone(),
         stored_at: stored_at.to_rfc3339(),
         expires_at: expires_at.to_rfc3339(),
@@ -208,22 +206,21 @@ pub async fn relay_forward(
 ) -> Result<StatusCode, (StatusCode, String)> {
     // Verify source relay is a known peer
     if !state.config.is_known_peer(&req.source_relay_id) {
-        return Err((
-            StatusCode::UNAUTHORIZED,
-            "Unknown relay peer".into(),
-        ));
+        return Err((StatusCode::UNAUTHORIZED, "Unknown relay peer".into()));
     }
 
     // Store the forwarded message
     db::store_message(
         &state.pool,
-        &req.message_id,
-        &req.recipient_id,
-        &req.sender_id,
-        &req.ciphertext,
-        &req.sender_ratchet_key,
-        req.msg_num,
-        req.ttl_hours,
+        NewMessage {
+            message_id: &req.message_id,
+            recipient_id: &req.recipient_id,
+            sender_id: &req.sender_id,
+            ciphertext: &req.ciphertext,
+            sender_ratchet_key: &req.sender_ratchet_key,
+            msg_num: req.msg_num,
+            ttl_hours: req.ttl_hours,
+        },
     )
     .await
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
@@ -269,7 +266,147 @@ pub struct HealthResponse {
     pub status: String,
     pub version: String,
     pub relay_id: String,
+    pub relay_url: String,
     pub messages_stored: i64,
     pub users_registered: i64,
     pub uptime_seconds: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{PeerConfig, RelayConfig};
+
+    async fn test_state() -> AppState {
+        let pool = db::init_pool(":memory:").await.unwrap();
+        db::migrate(&pool).await.unwrap();
+        let mut config = RelayConfig::default();
+        config.known_peers.push(PeerConfig {
+            id: "peer_alpha".into(),
+            url: "http://127.0.0.1:8081".into(),
+            public_key: "peer-pubkey".into(),
+        });
+        AppState { pool, config }
+    }
+
+    #[tokio::test]
+    async fn health_check_reports_local_default_url() {
+        let state = test_state().await;
+        let Json(health) = health_check(State(state)).await;
+        assert_eq!(health.status, "ok");
+        assert_eq!(health.relay_url, "http://127.0.0.1:8080");
+        assert_eq!(health.messages_stored, 0);
+        assert_eq!(health.users_registered, 0);
+    }
+
+    #[tokio::test]
+    async fn register_store_fetch_ack_flow() {
+        let state = test_state().await;
+
+        let bad_req = RegisterRequest {
+            public_key: "too_short".into(),
+            fingerprint: "fp".into(),
+            alias: None,
+        };
+        let err = register_key(State(state.clone()), Json(bad_req))
+            .await
+            .err()
+            .expect("short key rejected");
+        assert_eq!(err.0, StatusCode::BAD_REQUEST);
+
+        let reg = register_key(
+            State(state.clone()),
+            Json(RegisterRequest {
+                public_key: "0123456789abcdef0123456789abcdef".into(),
+                fingerprint: "fp-alice".into(),
+                alias: Some("Alice".into()),
+            }),
+        )
+        .await
+        .expect("register succeeds")
+        .0;
+
+        let receipt = store_message(
+            State(state.clone()),
+            Json(StoreMessageRequest {
+                recipient_id: reg.recipient_id.clone(),
+                sender_id: "bob".into(),
+                ciphertext: "Y2lwaGVydGV4dA==".into(),
+                sender_ratchet_key: "abcd".into(),
+                msg_num: 1,
+                ttl_hours: Some(24),
+            }),
+        )
+        .await
+        .expect("store succeeds")
+        .0;
+
+        let fetched = fetch_messages(State(state.clone()), Path(reg.recipient_id.clone()))
+            .await
+            .expect("fetch succeeds")
+            .0;
+        assert_eq!(fetched.count, 1);
+        assert_eq!(fetched.messages[0].message_id, receipt.message_id);
+
+        let status = ack_message(State(state.clone()), Path(receipt.message_id))
+            .await
+            .expect("ack succeeds");
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        let fetched_after = fetch_messages(State(state), Path(reg.recipient_id))
+            .await
+            .expect("fetch after ack")
+            .0;
+        assert_eq!(fetched_after.count, 0);
+    }
+
+    #[tokio::test]
+    async fn relay_forward_requires_known_peer() {
+        let state = test_state().await;
+        let reg = register_key(
+            State(state.clone()),
+            Json(RegisterRequest {
+                public_key: "0123456789abcdef0123456789abcdef".into(),
+                fingerprint: "fp-bob".into(),
+                alias: None,
+            }),
+        )
+        .await
+        .unwrap()
+        .0;
+
+        let unauthorized = relay_forward(
+            State(state.clone()),
+            Json(RelayForwardRequest {
+                message_id: "fwd-1".into(),
+                recipient_id: reg.recipient_id.clone(),
+                sender_id: "alice".into(),
+                ciphertext: "Y2lwaGVydGV4dA==".into(),
+                sender_ratchet_key: "abcd".into(),
+                msg_num: 1,
+                ttl_hours: 12,
+                source_relay_id: "stranger".into(),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(unauthorized.0, StatusCode::UNAUTHORIZED);
+
+        let created = relay_forward(
+            State(state),
+            Json(RelayForwardRequest {
+                message_id: "fwd-2".into(),
+                recipient_id: reg.recipient_id,
+                sender_id: "alice".into(),
+                ciphertext: "Y2lwaGVydGV4dA==".into(),
+                sender_ratchet_key: "abcd".into(),
+                msg_num: 1,
+                ttl_hours: 12,
+                source_relay_id: "peer_alpha".into(),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(created, StatusCode::CREATED);
+    }
 }

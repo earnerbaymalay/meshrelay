@@ -28,11 +28,33 @@ use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Parser, Debug)]
-#[command(name = "meshrelay-daemon", version, about = "MeshRelay encrypted message relay")]
+#[command(
+    name = "meshrelay-daemon",
+    version,
+    about = "MeshRelay encrypted message relay"
+)]
 struct Cli {
     /// Path to config file
     #[arg(short, long, default_value = "config.toml")]
     config: String,
+
+    /// Public base URL advertised by this relay (overrides config.toml & MESHRELAY_RELAY_URL)
+    #[arg(long)]
+    relay_url: Option<String>,
+}
+
+fn build_router(state: api::AppState) -> Router {
+    Router::new()
+        .route("/api/v1/health", get(api::health_check))
+        .route("/api/v1/register", post(api::register_key))
+        .route("/api/v1/messages", post(api::store_message))
+        .route("/api/v1/messages/{recipient_id}", get(api::fetch_messages))
+        .route("/api/v1/messages/{message_id}/ack", post(api::ack_message))
+        .route("/api/v1/relay/forward", post(api::relay_forward))
+        .route("/api/v1/relay/peers", get(api::list_peers))
+        .layer(TraceLayer::new_for_http())
+        .layer(CorsLayer::permissive())
+        .with_state(state)
 }
 
 #[tokio::main]
@@ -48,17 +70,26 @@ async fn main() {
 
     let cli = Cli::parse();
 
-    // Load config
-    let config = RelayConfig::load(&cli.config).unwrap_or_else(|e| {
-        tracing::error!("Failed to load config: {}", e);
-        std::process::exit(1);
-    });
+    // Load config (fall back to local-first defaults when default config.toml is absent)
+    let mut config = if cli.config == "config.toml" && !std::path::Path::new(&cli.config).exists() {
+        tracing::warn!("config.toml not found; using local-first defaults (127.0.0.1:8080)");
+        let mut cfg = RelayConfig::default();
+        cfg.apply_env_overrides();
+        cfg
+    } else {
+        RelayConfig::load(&cli.config).unwrap_or_else(|e| {
+            tracing::error!("Failed to load config '{}': {}", cli.config, e);
+            std::process::exit(1);
+        })
+    };
 
-    tracing::info!(
-        "MeshRelay v{} starting",
-        env!("CARGO_PKG_VERSION")
-    );
+    if let Some(ref url) = cli.relay_url {
+        config.apply_relay_url_override(url);
+    }
+
+    tracing::info!("MeshRelay v{} starting", env!("CARGO_PKG_VERSION"));
     tracing::info!("Relay ID: {}", config.relay_id);
+    tracing::info!("Relay URL: {}", config.relay_url);
     tracing::info!("Database: {}", config.database_path);
     tracing::info!("Listen: {}:{}", config.host, config.port);
 
@@ -71,12 +102,10 @@ async fn main() {
         });
 
     // Run migrations
-    db::migrate(&pool)
-        .await
-        .unwrap_or_else(|e| {
-            tracing::error!("Failed to run migrations: {}", e);
-            std::process::exit(1);
-        });
+    db::migrate(&pool).await.unwrap_or_else(|e| {
+        tracing::error!("Failed to run migrations: {}", e);
+        std::process::exit(1);
+    });
 
     // Start background tasks
     let cleanup_pool = pool.clone();
@@ -85,24 +114,12 @@ async fn main() {
         store::start_cleanup_task(cleanup_pool, cleanup_interval).await;
     });
 
-    // Build application state
+    // Build application state & router
     let state = api::AppState {
         pool,
         config: config.clone(),
     };
-
-    // Build router
-    let app = Router::new()
-        .route("/api/v1/health", get(api::health_check))
-        .route("/api/v1/register", post(api::register_key))
-        .route("/api/v1/messages", post(api::store_message))
-        .route("/api/v1/messages/{recipient_id}", get(api::fetch_messages))
-        .route("/api/v1/messages/{message_id}/ack", post(api::ack_message))
-        .route("/api/v1/relay/forward", post(api::relay_forward))
-        .route("/api/v1/relay/peers", get(api::list_peers))
-        .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::permissive())
-        .with_state(state);
+    let app = build_router(state);
 
     // Start server
     let addr: SocketAddr = format!("{}:{}", config.host, config.port)
@@ -115,7 +132,5 @@ async fn main() {
         .await
         .expect("Failed to bind address");
 
-    axum::serve(listener, app)
-        .await
-        .expect("Server failed");
+    axum::serve(listener, app).await.expect("Server failed");
 }

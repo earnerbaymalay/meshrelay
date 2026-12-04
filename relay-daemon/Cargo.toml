@@ -20,7 +20,6 @@ hex = "0.4"
 toml = "0.8"
 clap = { version = "4", features = ["derive"] }
 sqlx = { version = "0.7", features = ["runtime-tokio", "sqlite", "chrono"] }
-reqwest = { version = "0.11", features = ["json"] }
 
 [profile.release]
 opt-level = "z"

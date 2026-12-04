@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   check:
@@ -17,6 +17,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
+          components: rustfmt, clippy
 
       - name: Cache cargo registry
         uses: actions/cache@v4
@@ -30,19 +31,19 @@ jobs:
 
       - name: Check formatting
         working-directory: relay-daemon
-        run: cargo fmt --check
+        run: cargo fmt --all -- --check
 
       - name: Clippy (warnings as errors)
         working-directory: relay-daemon
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Build
         working-directory: relay-daemon
-        run: cargo build --verbose
+        run: cargo build --workspace --verbose
 
       - name: Run tests
         working-directory: relay-daemon
-        run: cargo test --verbose
+        run: cargo test --workspace --verbose
 
       - name: Check web-reader syntax
         run: |
@@ -50,7 +51,7 @@ jobs:
 
       - name: Verify critical files
         run: |
-          REQUIRED="relay-daemon/Cargo.toml relay-daemon/src/main.rs relay-daemon/src/api.rs relay-daemon/src/db.rs relay-daemon/src/config.rs relay-daemon/src/models.rs relay-daemon/config.example.toml web-reader/index.html README.md"
+          REQUIRED="relay-daemon/Cargo.toml relay-daemon/src/main.rs relay-daemon/src/api.rs relay-daemon/src/db.rs relay-daemon/src/config.rs relay-daemon/src/models.rs relay-daemon/config.example.toml web-reader/index.html README.md CHANGELOG.md"
           MISSING=0
           for f in $REQUIRED; do
             if [ ! -f "$f" ]; then
