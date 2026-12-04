@@ -36,6 +36,47 @@
       font-size: 13px;
       color: #666;
     }
+    .relay-config {
+      background: #0d1117;
+      border: 1px solid #1a1a2e;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 16px;
+    }
+    .relay-config label {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #777;
+      margin-bottom: 6px;
+    }
+    .relay-row {
+      display: flex;
+      gap: 8px;
+    }
+    .relay-input {
+      flex: 1;
+      background: #030508;
+      border: 1px solid #1a1a2e;
+      border-radius: 6px;
+      padding: 8px 10px;
+      color: #e0e0e0;
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .relay-input:focus { outline: none; border-color: #00ff9d; }
+    .relay-btn {
+      padding: 8px 12px;
+      background: #1a2e26;
+      color: #00ff9d;
+      border: 1px solid #00ff9d44;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .relay-btn:hover { background: #234235; }
     .status {
       padding: 12px 16px;
       border-radius: 8px;
@@ -137,6 +178,14 @@
       <p>End-to-end encrypted message</p>
     </div>
 
+    <div class="relay-config">
+      <label for="relay-url-input">Relay Server URL (or pass <code>?relay=...</code>)</label>
+      <div class="relay-row">
+        <input id="relay-url-input" class="relay-input" type="url" placeholder="http://127.0.0.1:8080" />
+        <button id="relay-connect-btn" class="relay-btn" type="button">Load</button>
+      </div>
+    </div>
+
     <div id="status" class="status loading">
       Decrypting message...
     </div>
@@ -154,7 +203,7 @@
         <h3>💬 Reply (encrypted)</h3>
         <textarea id="reply-input" class="reply-input" placeholder="Type your reply..."></textarea>
         <button id="reply-btn" class="reply-btn">Send Encrypted Reply</button>
-        <p id="reply-status" style="font-size:12px;color:#555;margin-top:8px"></p>
+        <p id="reply-status" style="font-size:12px;color:#555;margin-top:8px;word-break:break-all"></p>
       </div>
     </div>
 
@@ -166,9 +215,39 @@
 
   <script>
     // MeshRelay Web Reader
-    // Decrypts messages using the key from the URL fragment (never sent to server)
+    // Decrypts messages using the key from the URL fragment (never sent to server).
+    // Relay resolution order: ?relay= query param -> #relay= fragment -> self-hosted origin -> local-first default.
 
-    const RELAY_URL = 'https://relay.meshrelay.example'; // Default relay
+    const LOCAL_DEFAULT_RELAY = 'http://127.0.0.1:8080';
+
+    function resolveInitialRelayUrl() {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const explicit = searchParams.get('relay') || hashParams.get('relay');
+      if (explicit) {
+        return explicit.trim().replace(/\/+$/, '');
+      }
+
+      const origin = window.location.origin;
+      const isStaticHostOrFile =
+        !origin ||
+        origin === 'null' ||
+        origin.startsWith('file://') ||
+        origin.endsWith('github.io');
+
+      return isStaticHostOrFile ? LOCAL_DEFAULT_RELAY : origin.replace(/\/+$/, '');
+    }
+
+    let currentRelayUrl = resolveInitialRelayUrl();
+    const relayInputEl = document.getElementById('relay-url-input');
+    if (relayInputEl) {
+      relayInputEl.value = currentRelayUrl;
+    }
+
+    function getActiveRelayUrl() {
+      const val = relayInputEl?.value?.trim();
+      return (val || currentRelayUrl || LOCAL_DEFAULT_RELAY).replace(/\/+$/, '');
+    }
 
     async function decryptAndShow() {
       const hash = window.location.hash.slice(1);
@@ -182,14 +261,20 @@
       const containerEl = document.getElementById('message-container');
 
       if (!msgId || !key) {
+        statusEl.style.display = 'block';
         statusEl.className = 'status error';
-        statusEl.textContent = '⚠ Missing message ID or decryption key. The link may be incomplete.';
+        statusEl.textContent = '⚠ Missing message ID or decryption key. Open a link formatted as #m=<id>&key=<hex>[&iv=<hex>].';
         return;
       }
 
+      const relayUrl = getActiveRelayUrl();
+      statusEl.style.display = 'block';
+      statusEl.className = 'status loading';
+      statusEl.textContent = `Fetching ciphertext from ${relayUrl}...`;
+
       try {
         // Fetch ciphertext from relay
-        const resp = await fetch(`${RELAY_URL}/api/v1/messages/${msgId}`, {
+        const resp = await fetch(`${relayUrl}/api/v1/messages/${encodeURIComponent(msgId)}`, {
           headers: { 'X-Key-Id': key.slice(0, 8) }
         });
 
@@ -197,7 +282,7 @@
           statusEl.className = 'status error';
           statusEl.textContent = resp.status === 404
             ? '⚠ Message not found. It may have expired.'
-            : '⚠ Error fetching message.';
+            : `⚠ Error fetching message (HTTP ${resp.status}).`;
           return;
         }
 
@@ -224,13 +309,14 @@
         containerEl.style.display = 'block';
         document.getElementById('message-text').textContent = plaintext;
         document.getElementById('sender-info').textContent =
-          `From: ${data.sender_id?.slice(0, 8) || 'Unknown'}`;
+          `From: ${data.sender_id?.slice(0, 8) || data.messages?.[0]?.sender_id?.slice(0, 8) || 'Unknown'}`;
+        const storedAt = data.stored_at || data.messages?.[0]?.stored_at;
         document.getElementById('msg-time').textContent =
-          data.stored_at ? new Date(data.stored_at).toLocaleString() : '';
+          storedAt ? new Date(storedAt).toLocaleString() : '';
 
       } catch (err) {
         statusEl.className = 'status error';
-        statusEl.textContent = '⚠ Error: ' + err.message;
+        statusEl.textContent = '⚠ Error connecting to relay: ' + err.message;
         console.error(err);
       }
     }
@@ -284,6 +370,11 @@
       return bytes;
     }
 
+    document.getElementById('relay-connect-btn')?.addEventListener('click', () => {
+      currentRelayUrl = getActiveRelayUrl();
+      decryptAndShow();
+    });
+
     // Reply handling (generates encrypted reply URL)
     document.getElementById('reply-btn')?.addEventListener('click', async () => {
       const text = document.getElementById('reply-input').value.trim();
@@ -292,14 +383,10 @@
 
       statusEl.textContent = 'Generating encrypted reply link...';
 
-      // In production: encrypt reply and POST to relay
-      // For now: generate a shareable link with encrypted content
       try {
-        // Generate a new random key
         const key = crypto.getRandomValues(new Uint8Array(32));
         const iv = crypto.getRandomValues(new Uint8Array(12));
 
-        // Encrypt
         const cryptoKey = await crypto.subtle.importKey(
           'raw', key, { name: 'AES-GCM' }, false, ['encrypt']
         );
@@ -311,10 +398,17 @@
 
         const keyHex = bytesToHex(key);
         const ivHex = bytesToHex(iv);
-        const ctB64 = bytesToBase64(new Uint8Array(iv).concat(new Uint8Array(encrypted)));
+        const encryptedBytes = new Uint8Array(encrypted);
+        const combined = new Uint8Array(iv.length + encryptedBytes.length);
+        combined.set(iv, 0);
+        combined.set(encryptedBytes, iv.length);
+        const ctB64 = bytesToBase64(combined);
 
-        // For now: show the encrypted payload
-        statusEl.textContent = `✓ Reply encrypted. Share this link: ${window.location.origin}/r/reply#${keyHex.slice(0, 16)}...`;
+        const relayUrl = getActiveRelayUrl();
+        const baseReaderUrl = window.location.origin && window.location.origin !== 'null'
+          ? `${window.location.origin}${window.location.pathname}`
+          : 'https://earnerbaymalay.github.io/meshrelay/';
+        statusEl.textContent = `✓ Reply encrypted (${ctB64.length} chars ciphertext). Reader link preview: ${baseReaderUrl}?relay=${encodeURIComponent(relayUrl)}#key=${keyHex.slice(0, 16)}...&iv=${ivHex}`;
       } catch (e) {
         statusEl.textContent = '✗ Encryption failed: ' + e.message;
       }

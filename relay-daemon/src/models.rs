@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// A registered user's public key info
+/// A registered user's public key info (reserved for key-lookup endpoints).
+#[allow(dead_code)]
 pub struct User {
     pub recipient_id: String,
     pub public_key: String,
@@ -23,7 +24,7 @@ pub struct PendingMessage {
 }
 
 /// Message receipt for the sender
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct MessageReceipt {
     pub message_id: String,
     pub stored_at: String,

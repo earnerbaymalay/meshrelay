@@ -13,7 +13,7 @@ Instructions for setting up and using MeshRelay.
     cd relay-daemon
     ```
 
-2.  Copy the example configuration:
+2.  Copy the example configuration (optional — `meshrelay-daemon` falls back to local-first defaults if `config.toml` is absent):
     ```bash
     cp config.example.toml config.toml
     ```
@@ -23,15 +23,22 @@ Instructions for setting up and using MeshRelay.
     cargo run --release
     ```
 
-    The relay will start on `0.0.0.0:8080` and utilize a SQLite database for message storage.
+    The relay listens on `0.0.0.0:8080`, advertises `http://127.0.0.1:8080` by default, and uses a SQLite database (`messages.db`) for ciphertext storage.
+
+4.  Override the public relay URL for production / reverse-proxied deployments using either `MESHRELAY_RELAY_URL` or `--relay-url`:
+    ```bash
+    MESHRELAY_RELAY_URL="https://relay.yourdomain.com" cargo run --release
+    # or:
+    cargo run --release -- --relay-url https://relay.yourdomain.com
+    ```
 
 ### Store a message
 
 To store an encrypted message on the relay:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/messages 
-  -H "Content-Type: application/json" 
+curl -X POST http://127.0.0.1:8080/api/v1/messages \
+  -H "Content-Type: application/json" \
   -d '{
     "recipient_id": "user-uuid",
     "sender_id": "sender-uuid",
@@ -46,18 +53,20 @@ curl -X POST http://localhost:8080/api/v1/messages
 To retrieve pending messages for a recipient:
 
 ```bash
-curl http://localhost:8080/api/v1/messages/{recipient_id}
+curl http://127.0.0.1:8080/api/v1/messages/{recipient_id}
 ```
 
 ### Web reader
 
-Non-users can access messages via a secure link:
+Non-users can access messages via the hosted [Web Reader](https://earnerbaymalay.github.io/meshrelay) or a self-hosted copy of `web-reader/index.html`:
 
 ```
-https://relay.meshrelay.example/r/{message_id}#key={encryption_key}&iv={iv}
+https://earnerbaymalay.github.io/meshrelay/?relay=http://127.0.0.1:8080#m={message_id}&key={encryption_key}&iv={iv}
 ```
 
-The encryption key is embedded in the URL fragment (after the `#`), which is not sent to the server by browsers, ensuring privacy.
+- Replace `?relay=` with your custom production relay URL (for example `?relay=https://relay.yourdomain.com`), or type it directly into the **Relay Server URL** bar in the page.
+- When `web-reader/index.html` is served from the same origin as your relay reverse proxy, it automatically uses `window.location.origin`.
+- The encryption key is embedded in the URL fragment (after `#`), which browsers never send to servers.
 
 ---
 
@@ -91,7 +100,7 @@ The encryption key is embedded in the URL fragment (after the `#`), which is not
 
 ## Troubleshooting
 
-See the separate `TROUBLESHOOTING.md` for common issues and solutions.
+See `TROUBLESHOOTING.md` for common issues and solutions.
 
 ---
 

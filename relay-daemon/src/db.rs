@@ -1,11 +1,35 @@
-use sqlx::{sqlite::SqlitePool, Row};
+use sqlx::{
+    sqlite::{SqliteConnectOptions, SqlitePool},
+    Row,
+};
+use std::str::FromStr;
 
 use crate::models::*;
 
+/// Parameters for storing a new encrypted message.
+pub struct NewMessage<'a> {
+    pub message_id: &'a str,
+    pub recipient_id: &'a str,
+    pub sender_id: &'a str,
+    pub ciphertext: &'a str,
+    pub sender_ratchet_key: &'a str,
+    pub msg_num: i64,
+    pub ttl_hours: i64,
+}
+
 /// Initialize SQLite connection pool
 pub async fn init_pool(db_path: &str) -> Result<SqlitePool, sqlx::Error> {
-    let url = format!("sqlite:{}", db_path);
-    SqlitePool::connect(&url).await
+    if db_path == ":memory:" || db_path == "sqlite::memory:" {
+        return SqlitePool::connect("sqlite::memory:").await;
+    }
+
+    let url = if db_path.starts_with("sqlite:") {
+        db_path.to_string()
+    } else {
+        format!("sqlite:{}", db_path)
+    };
+    let options = SqliteConnectOptions::from_str(&url)?.create_if_missing(true);
+    SqlitePool::connect_with(options).await
 }
 
 /// Run database migrations
@@ -110,16 +134,7 @@ pub async fn get_user(pool: &SqlitePool, recipient_id: &str) -> Result<Option<Us
 }
 
 /// Store an encrypted message
-pub async fn store_message(
-    pool: &SqlitePool,
-    message_id: &str,
-    recipient_id: &str,
-    sender_id: &str,
-    ciphertext: &str,
-    sender_ratchet_key: &str,
-    msg_num: i64,
-    ttl_hours: i64,
-) -> Result<(), sqlx::Error> {
+pub async fn store_message(pool: &SqlitePool, msg: NewMessage<'_>) -> Result<(), sqlx::Error> {
     sqlx::query(
         r#"
         INSERT INTO messages (message_id, recipient_id, sender_id, ciphertext,
@@ -127,13 +142,13 @@ pub async fn store_message(
         VALUES (?, ?, ?, ?, ?, ?, datetime('now', ? || ' hours'))
         "#,
     )
-    .bind(message_id)
-    .bind(recipient_id)
-    .bind(sender_id)
-    .bind(ciphertext)
-    .bind(sender_ratchet_key)
-    .bind(msg_num)
-    .bind(ttl_hours)
+    .bind(msg.message_id)
+    .bind(msg.recipient_id)
+    .bind(msg.sender_id)
+    .bind(msg.ciphertext)
+    .bind(msg.sender_ratchet_key)
+    .bind(msg.msg_num)
+    .bind(msg.ttl_hours)
     .execute(pool)
     .await?;
 
@@ -215,4 +230,82 @@ pub async fn count_all_users(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
         .fetch_one(pool)
         .await?;
     Ok(row.get("count"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn setup_db() -> SqlitePool {
+        let pool = init_pool(":memory:").await.expect("in-memory sqlite");
+        migrate(&pool).await.expect("migrate");
+        pool
+    }
+
+    #[tokio::test]
+    async fn register_store_fetch_ack_and_cleanup() {
+        let pool = setup_db().await;
+
+        register_user(
+            &pool,
+            "user-1",
+            "0123456789abcdef0123456789abcdef",
+            "fp-1",
+            Some("Alice"),
+        )
+        .await
+        .expect("register user");
+
+        let user = get_user(&pool, "user-1")
+            .await
+            .expect("query user")
+            .expect("user exists");
+        assert_eq!(user.recipient_id, "user-1");
+        assert_eq!(user.alias.as_deref(), Some("Alice"));
+        assert_eq!(count_all_users(&pool).await.unwrap(), 1);
+
+        store_message(
+            &pool,
+            NewMessage {
+                message_id: "msg-1",
+                recipient_id: "user-1",
+                sender_id: "sender-1",
+                ciphertext: "Y2lwaGVydGV4dA==",
+                sender_ratchet_key: "deadbeef",
+                msg_num: 1,
+                ttl_hours: 24,
+            },
+        )
+        .await
+        .expect("store live message");
+
+        store_message(
+            &pool,
+            NewMessage {
+                message_id: "msg-expired",
+                recipient_id: "user-1",
+                sender_id: "sender-1",
+                ciphertext: "ZXhwaXJlZA==",
+                sender_ratchet_key: "deadbeef",
+                msg_num: 2,
+                ttl_hours: -1,
+            },
+        )
+        .await
+        .expect("store expired message");
+
+        assert_eq!(count_all_messages(&pool).await.unwrap(), 2);
+
+        let pending = get_pending_messages(&pool, "user-1").await.unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].message_id, "msg-1");
+
+        acknowledge_message(&pool, "msg-1").await.unwrap();
+        let pending_after_ack = get_pending_messages(&pool, "user-1").await.unwrap();
+        assert!(pending_after_ack.is_empty());
+
+        let removed = cleanup_expired(&pool).await.unwrap();
+        assert_eq!(removed, 1);
+        assert_eq!(count_all_messages(&pool).await.unwrap(), 1);
+    }
 }
